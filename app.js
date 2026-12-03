@@ -65,9 +65,26 @@ function splitValues(value) {
   return clean(value).split(",").map(item => item.trim()).filter(Boolean);
 }
 
+function excelCellText(value, field) {
+  if (value instanceof Date) {
+    if (field === FIELD.birthDate) {
+      return `${String(value.getUTCDate()).padStart(2, "0")}/${String(value.getUTCMonth() + 1).padStart(2, "0")}/${value.getUTCFullYear()}`;
+    }
+    return value.toLocaleString("pt-BR");
+  }
+  if (field === FIELD.birthDate && typeof value === "number") {
+    const date = window.XLSX.SSF.parse_date_code(value);
+    if (date) return `${String(date.d).padStart(2, "0")}/${String(date.m).padStart(2, "0")}/${date.y}`;
+  }
+  return value == null ? "" : String(value).trim();
+}
+
 function normalizeRecord(raw) {
   const row = {};
-  for (const [heading, value] of Object.entries(raw)) row[heading.replace(/^\uFEFF/, "").trim()] = typeof value === "string" ? value.trim() : value;
+  for (const [heading, value] of Object.entries(raw)) {
+    const field = heading.replace(/^\uFEFF/, "").trim();
+    row[field] = excelCellText(value, field);
+  }
   row[FIELD.diocese] = clean(row[FIELD.diocese]).replace(/^\s*\d+\.\s*/, "").trim() || "Não informada";
   row[FIELD.city] = titleCaseCity(row[FIELD.city]);
   for (const [field] of HEALTH_FIELDS) if (isEmptyAnswer(row[field])) row[field] = "";
@@ -284,18 +301,17 @@ function populateFilters() {
 async function loadFile(file) {
   const status = $("#load-status");
   status.classList.remove("error");
-  status.textContent = "Lendo o CSV localmente…";
+  status.textContent = "Lendo a planilha localmente…";
   try {
-    if (!window.Papa || !window.Chart) throw new Error("Não foi possível carregar as bibliotecas do dashboard.");
-    const text = new TextDecoder("iso-8859-1").decode(await file.arrayBuffer());
-    const parsed = Papa.parse(text, { header: true, delimiter: ";", skipEmptyLines: "greedy" });
-    if (parsed.errors.length) {
-      const error = parsed.errors[0];
-      throw new Error(`CSV inválido na linha ${error.row + 1}: ${error.message}`);
-    }
-    registrants = parsed.data.map(normalizeRecord)
+    if (!file.name.toLocaleLowerCase("pt-BR").endsWith(".xlsx")) throw new Error("Selecione um arquivo Excel no formato .xlsx.");
+    if (!window.XLSX || !window.Chart) throw new Error("Não foi possível carregar as bibliotecas do dashboard.");
+    const workbook = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true });
+    const firstSheet = workbook.SheetNames[0];
+    if (!firstSheet) throw new Error("A planilha não contém abas para leitura.");
+    const rows = XLSX.utils.sheet_to_json(workbook.Sheets[firstSheet], { defval: "", raw: true });
+    registrants = rows.map(normalizeRecord)
       .filter(row => fold(row[FIELD.cancelled]) !== "sim" && row[FIELD.name]);
-    if (!registrants.length) throw new Error("Não há inscrições ativas no CSV selecionado.");
+    if (!registrants.length) throw new Error("Não há inscrições ativas na primeira aba do Excel.");
     populateFilters();
     $("#dashboard-content").hidden = false;
     status.textContent = `${file.name} · ${registrants.length} inscrições ativas · processadas somente neste navegador.`;
@@ -303,12 +319,12 @@ async function loadFile(file) {
   } catch (error) {
     registrants = [];
     $("#dashboard-content").hidden = true;
-    status.textContent = error instanceof Error ? error.message : "Não foi possível processar o CSV.";
+    status.textContent = error instanceof Error ? error.message : "Não foi possível processar o arquivo Excel.";
     status.classList.add("error");
   }
 }
 
-$("#csv-file").addEventListener("change", event => {
+$("#excel-file").addEventListener("change", event => {
   const input = event.target;
   const file = input.files && input.files[0];
   input.value = "";

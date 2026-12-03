@@ -5,6 +5,7 @@
 /data/inscricoes.csv
 /data/*inscricoes*.csv
 /*inscricoes*.csv
+/*inscricoes*.xlsx
 /reports_locais/
 /relatorios_locais/
 /*.triagem.html
