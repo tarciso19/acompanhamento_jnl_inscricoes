@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102544">
+  <meta name="description" content="Dashboard de inscrições do Jesus no Litoral 2027.">
+  <title>Inscrições | Jesus no Litoral 2027</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Jesus no Litoral - início">
+        <span class="brand-mark" aria-hidden="true">✦</span>
+        <span class="brand-copy"><strong>JNL <i>2027</i></strong><small>Jesus no Litoral · Bahia</small></span>
+      </a>
+      <div class="topbar-right">
+        <span class="local-badge"><i></i> Processamento local</span>
+        <label class="upload-button" for="csv-file">Selecionar CSV</label>
+        <input id="csv-file" class="file-input" type="file" accept=".csv,text/csv">
+      </div>
+    </header>
+
+    <main>
+      <section class="intro">
+        <div>
+          <p class="eyebrow">ACOMPANHAMENTO DA MISSÃO</p>
+          <h1>Inscrições <span>JNL 2027</span></h1>
+          <p class="intro-copy">Selecione o CSV para visualizar os indicadores e a triagem.</p>
+        </div>
+        <div class="privacy-note"><span aria-hidden="true">⌑</span> O arquivo é lido neste navegador e não é enviado.</div>
+      </section>
+
+      <p id="load-status" class="load-status" role="status">Selecione o CSV de inscrições para carregar o dashboard.</p>
+      <section id="dashboard-content" hidden>
+        <section class="filter-panel" aria-label="Filtros do dashboard">
+          <div class="filter-heading">
+            <div><span class="filter-icon" aria-hidden="true">⌕</span><div><h2>Filtros</h2><p>Refine os dados do painel</p></div></div>
+            <button type="button" class="text-button" id="clear-filters">Limpar filtros <span aria-hidden="true">↺</span></button>
+          </div>
+          <div class="filter-controls">
+            <label class="filter-field filter-diocese"><span>Arqui/Diocese</span><select id="filter-diocese"><option value="">Todas as dioceses</option></select></label>
+            <label class="filter-field"><span>Status</span><select id="filter-status"><option value="">Todos</option></select></label>
+            <label class="filter-field"><span>Sexo</span><select id="filter-sex"><option value="">Todos</option></select></label>
+            <label class="filter-field"><span>Já participou do JNL?</span><select id="filter-veteran"><option value="">Todos</option><option value="veterano">Já participou</option><option value="estreante">Estreante</option></select></label>
+          </div>
+        </section>
+
+        <section class="kpi-grid" aria-label="Indicadores gerais">
+          <article class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Total de inscritos</span><span class="kpi-icon icon-blue" aria-hidden="true">♙</span></div>
+            <div class="kpi-value" id="kpi-total">—</div>
+            <div class="kpi-foot"><span class="status-dot ok-dot"></span><b id="kpi-ok">—</b> Ok <span class="foot-divider">·</span><span class="status-dot pending-dot"></span><b id="kpi-pending">—</b> Pendente</div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Dioceses representadas</span><span class="kpi-icon icon-gold" aria-hidden="true">⌖</span></div>
+            <div class="kpi-value" id="kpi-dioceses">—</div>
+            <div class="kpi-foot">Comunidades em missão</div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Média de idade</span><span class="kpi-icon icon-purple" aria-hidden="true">◷</span></div>
+            <div class="kpi-value" id="kpi-age">—<small> anos</small></div>
+            <div class="kpi-foot">Em 15 de janeiro de 2027</div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Veteranos JNL</span><span class="kpi-icon icon-green" aria-hidden="true">✦</span></div>
+            <div class="kpi-value" id="kpi-veterans">—<small>%</small></div>
+            <div class="kpi-foot"><span id="kpi-veteran-count">—</span> já viveram essa missão</div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Alertas de saúde</span><span class="kpi-icon icon-rose" aria-hidden="true">＋</span></div>
+            <div class="kpi-value" id="kpi-health">—</div>
+            <div class="kpi-foot">Medicação ou acompanhamento</div>
+          </article>
+        </section>
+
+        <section class="charts-grid" aria-label="Gráficos das inscrições">
+          <article class="chart-card chart-feature">
+            <div class="card-heading"><div><p class="eyebrow">ORIGEM</p><h2>Inscritos por Arqui/Diocese</h2></div><span class="chart-hint">Clique em uma barra para filtrar</span></div>
+            <div class="chart-wrap chart-diocese-wrap"><canvas id="chart-diocese" role="img" aria-label="Inscritos por arquidiocese ou diocese"></canvas></div>
+          </article>
+          <article class="chart-card">
+            <div class="card-heading"><div><p class="eyebrow">SERVIÇO</p><h2>Ministérios</h2></div></div>
+            <div class="chart-wrap chart-medium"><canvas id="chart-ministries" role="img" aria-label="Distribuição por ministério de serviço"></canvas></div>
+          </article>
+          <article class="chart-card">
+            <div class="card-heading"><div><p class="eyebrow">PERFIL</p><h2>Faixa etária</h2></div></div>
+            <div class="chart-wrap chart-small"><canvas id="chart-age" role="img" aria-label="Distribuição por faixa etária"></canvas></div>
+          </article>
+          <article class="chart-card">
+            <div class="card-heading"><div><p class="eyebrow">PERFIL</p><h2>Sexo</h2></div></div>
+            <div class="chart-wrap chart-small"><canvas id="chart-sex" role="img" aria-label="Distribuição por sexo"></canvas></div>
+          </article>
+          <article class="chart-card">
+            <div class="card-heading"><div><p class="eyebrow">FORMAÇÃO RCC</p><h2>Módulo básico</h2></div></div>
+            <div class="chart-wrap chart-medium"><canvas id="chart-basic" role="img" aria-label="Conclusão do módulo básico"></canvas></div>
+          </article>
+          <article class="chart-card">
+            <div class="card-heading"><div><p class="eyebrow">FORMAÇÃO RCC</p><h2>Etapas querigmáticas</h2></div></div>
+            <div class="chart-wrap chart-medium"><canvas id="chart-querigmatico" role="img" aria-label="Etapas do módulo querigmático concluídas"></canvas></div>
+          </article>
+          <article class="chart-card">
+            <div class="card-heading"><div><p class="eyebrow">SACRAMENTOS</p><h2>Sacramentos</h2></div></div>
+            <div class="chart-wrap chart-medium"><canvas id="chart-sacraments" role="img" aria-label="Sacramentos dos inscritos"></canvas></div>
+          </article>
+          <article class="chart-card">
+            <div class="card-heading"><div><p class="eyebrow">PERFIL</p><h2>Estado civil</h2></div></div>
+            <div class="chart-wrap chart-medium"><canvas id="chart-marital" role="img" aria-label="Estado civil dos inscritos"></canvas></div>
+          </article>
+          <article class="chart-card chart-experience">
+            <div class="card-heading"><div><p class="eyebrow">EXPERIÊNCIA JNL</p><h2>Uma missão, muitas histórias</h2></div></div>
+            <div class="chart-wrap chart-medium"><canvas id="chart-experience" role="img" aria-label="Estreantes e veteranos do JNL"></canvas></div>
+          </article>
+        </section>
+
+        <section class="registrants-section">
+          <div class="registrants-heading">
+            <div><p class="eyebrow">ACOMPANHAMENTO</p><h2>Inscritos &amp; triagem</h2><p class="section-copy">Acesse uma inscrição para ver seus detalhes.</p></div>
+            <div class="table-count"><strong id="table-count">0</strong><span>inscritos</span></div>
+          </div>
+          <div class="table-tools">
+            <label class="search-box"><span aria-hidden="true">⌕</span><input id="search-input" type="search" placeholder="Buscar por nome ou cidade…" autocomplete="off"></label>
+            <label class="quick-filter"><input id="quick-attention" type="checkbox"><span class="custom-check" aria-hidden="true"></span><span>Alertas de saúde ou menores</span></label>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>Nome</th><th>Idade</th><th>Diocese / Cidade</th><th>Status</th><th>Ministério</th><th>Experiência JNL</th><th>Saúde / acompanhamento</th></tr></thead>
+              <tbody id="registrants-body"></tbody>
+            </table>
+            <div id="empty-table" class="empty-state" hidden>Nenhuma inscrição corresponde aos filtros.</div>
+          </div>
+        </section>
+      </section>
+    </main>
+    <footer><span>Jesus no Litoral · RCC Bahia</span><span>CSV processado localmente neste navegador.</span></footer>
+  </div>
+
+  <dialog id="registrant-dialog" class="detail-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-header"><div><p class="eyebrow">DETALHES DA INSCRIÇÃO</p><h2 id="dialog-title">Inscrito</h2></div><button id="dialog-close" class="close-button" type="button" aria-label="Fechar detalhes">×</button></div>
+    <div id="dialog-content" class="dialog-content"></div>
+  </dialog>
+</body>
+</html>

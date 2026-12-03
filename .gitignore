@@ -1,0 +1,10 @@
+/dados_privados/
+/dados_originais/
+/base_original/
+/bases_originais/
+/data/inscricoes.csv
+/data/*inscricoes*.csv
+/*inscricoes*.csv
+/reports_locais/
+/relatorios_locais/
+/*.triagem.html
