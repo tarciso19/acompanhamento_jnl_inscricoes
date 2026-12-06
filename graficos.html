@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102544">
+  <meta name="description" content="Gráficos das inscrições do Jesus no Litoral 2027.">
+  <title>Gráficos | Jesus no Litoral 2027</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0" defer></script>
+  <script src="dashboard-data.js" defer></script>
+  <script src="graficos.js" defer></script>
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar" id="topo">
+      <a class="brand" href="index.html" aria-label="Voltar ao painel Jesus no Litoral">
+        <span class="brand-mark" aria-hidden="true">✦</span>
+        <span class="brand-copy"><strong>JNL <i>2027</i></strong><small>Jesus no Litoral · Bahia</small></span>
+      </a>
+      <div class="topbar-right">
+        <label class="upload-button topbar-upload" for="graphics-file">Carregar planilha</label>
+        <input id="graphics-file" class="file-input" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv">
+        <a class="secondary-button" href="index.html">Voltar ao Painel</a>
+      </div>
+    </header>
+
+    <main>
+      <section class="intro">
+        <div>
+          <p class="eyebrow">VISUALIZAÇÃO ANALÍTICA</p>
+          <h1>Gráficos <span>JNL 2027</span></h1>
+          <p class="intro-copy">Distribuições de inscrições, formação e cartas de envio.</p>
+        </div>
+        <div class="privacy-note"><span aria-hidden="true">⌑</span> Os dados resumidos ficam apenas nesta sessão do navegador.</div>
+      </section>
+
+      <p id="graphics-status" class="load-status" role="status">Carregue uma planilha ou volte ao painel para compartilhar os dados carregados.</p>
+      <section id="graphics-content" hidden>
+        <section class="filter-panel" aria-label="Filtros dos gráficos">
+          <div class="filter-heading">
+            <div><span class="filter-icon" aria-hidden="true">⌕</span><div><h2>Filtros</h2><p>Atualize todos os gráficos</p></div></div>
+            <button type="button" class="text-button" id="clear-graphics-filters">Limpar filtros <span aria-hidden="true">↺</span></button>
+          </div>
+          <div class="filter-controls">
+            <label class="filter-field filter-diocese"><span>Arqui/Diocese</span><select id="filter-diocese"><option value="">Todas as dioceses</option></select></label>
+            <label class="filter-field"><span>Status</span><select id="filter-status"><option value="">Todos</option></select></label>
+            <label class="filter-field"><span>Sexo</span><select id="filter-sex"><option value="">Todos</option></select></label>
+            <label class="filter-field"><span>Já participou do JNL?</span><select id="filter-veteran"><option value="">Todos</option><option value="veterano">Já participou</option><option value="estreante">Estreante</option></select></label>
+          </div>
+        </section>
+
+        <section class="charts-grid" aria-label="Gráficos das inscrições">
+          <article class="chart-card chart-feature">
+            <div class="card-heading"><div><p class="eyebrow">ORIGEM</p><h2>Inscritos por Arqui/Diocese</h2></div><span class="chart-hint">Clique em uma barra para filtrar</span></div>
+            <div class="chart-wrap chart-diocese-wrap"><canvas id="chart-diocese" role="img" aria-label="Inscritos por arquidiocese ou diocese"></canvas></div>
+          </article>
+          <article class="chart-card">
+            <div class="card-heading"><div><p class="eyebrow">SERVIÇO</p><h2>Ministérios</h2></div></div>
+            <div class="chart-wrap chart-medium"><canvas id="chart-ministries" role="img" aria-label="Distribuição por ministério de serviço"></canvas></div>
+          </article>
+          <article class="chart-card">
+            <div class="card-heading"><div><p class="eyebrow">PERFIL</p><h2>Faixa etária</h2></div></div>
+            <div class="chart-wrap chart-small"><canvas id="chart-age" role="img" aria-label="Distribuição por faixa etária"></canvas></div>
+          </article>
+          <article class="chart-card">
+            <div class="card-heading"><div><p class="eyebrow">PERFIL</p><h2>Sexo</h2></div></div>
+            <div class="chart-wrap chart-small"><canvas id="chart-sex" role="img" aria-label="Distribuição por sexo"></canvas></div>
+          </article>
+          <article class="chart-card">
+            <div class="card-heading"><div><p class="eyebrow">DOCUMENTAÇÃO</p><h2>Cartas de envio</h2><p class="section-copy">A taxa considera elegíveis; coordenadores são isentos.</p></div></div>
+            <div class="chart-wrap chart-small"><canvas id="chart-letters" role="img" aria-label="Distribuição de cartas entregues, pendentes e de coordenadores isentos"></canvas></div>
+          </article>
+          <article class="chart-card">
+            <div class="card-heading"><div><p class="eyebrow">FORMAÇÃO RCC</p><h2>Módulo básico</h2></div></div>
+            <div class="chart-wrap chart-medium"><canvas id="chart-basic" role="img" aria-label="Conclusão do módulo básico"></canvas></div>
+          </article>
+          <article class="chart-card">
+            <div class="card-heading"><div><p class="eyebrow">FORMAÇÃO RCC</p><h2>Etapas querigmáticas</h2></div></div>
+            <div class="chart-wrap chart-medium"><canvas id="chart-querigmatico" role="img" aria-label="Etapas do módulo querigmático concluídas"></canvas></div>
+          </article>
+          <article class="chart-card">
+            <div class="card-heading"><div><p class="eyebrow">SACRAMENTOS</p><h2>Sacramentos</h2></div></div>
+            <div class="chart-wrap chart-medium"><canvas id="chart-sacraments" role="img" aria-label="Sacramentos dos inscritos"></canvas></div>
+          </article>
+          <article class="chart-card">
+            <div class="card-heading"><div><p class="eyebrow">PERFIL</p><h2>Estado civil</h2></div></div>
+            <div class="chart-wrap chart-medium"><canvas id="chart-marital" role="img" aria-label="Estado civil dos inscritos"></canvas></div>
+          </article>
+          <article class="chart-card chart-experience">
+            <div class="card-heading"><div><p class="eyebrow">EXPERIÊNCIA JNL</p><h2>Uma missão, muitas histórias</h2></div></div>
+            <div class="chart-wrap chart-medium"><canvas id="chart-experience" role="img" aria-label="Estreantes e veteranos do JNL"></canvas></div>
+          </article>
+        </section>
+      </section>
+    </main>
+    <footer><span>Jesus no Litoral · RCC Bahia</span><a class="text-button" href="index.html">Voltar ao Painel</a></footer>
+  </div>
+</body>
+</html>

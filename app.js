@@ -1,186 +1,12 @@
 "use strict";
 
-const AGE_REFERENCE = new Date(2027, 0, 15);
-const FIELD = {
-  name: "Nome",
-  registrationCode: "Código da inscrição",
-  status: "Status",
-  cancelled: "Cancelada?",
-  birthDate: "Data de Nascimento",
-  sex: "Sexo",
-  diocese: "Qual a sua Arqui/Diocese?",
-  city: "Cidade",
-  ministry: "Possui Ministério de Serviço?",
-  querigmatic: "Quais etapas do Módulo Querigmático você já concluiu?",
-  basic: "Você já concluiu o módulo básico?",
-  marital: "Estado Civil",
-  sacraments: "Quais sacramentos você possui?",
-  veteran: "Já participou de alguma edição do Jesus no Litoral?",
-  medication: "Se fizer uso de MEDICAÇÃO CONTÍNUA insira aqui. Caso não faça, deixe em branco",
-  diagnosis: "Possui algum diagnóstico médico? Se SIM, informe qual. Se NÃO, deixe EM BRANCO",
-  allergy: "Se possuir ALERGIA insira aqui. Caso não possua, deixe em branco",
-  restriction: "Possui alguma restrição alimentar? Se SIM, informe qual. Se NÃO, deixe EM BRANCO",
-  psychological: "Faz acompanhamento psicológico?",
-  psychiatric: "Faz acompanhamento psiquiátrico?",
-  letter: "Carta de Envio",
-  drive: "Link Pasta Drive"
-};
-const HEALTH_FIELDS = [[FIELD.medication, "Medicação"], [FIELD.diagnosis, "Diagnóstico"], [FIELD.allergy, "Alergia"], [FIELD.restriction, "Restrição alimentar"]];
-const COLORS = ["#3478c8", "#c49336", "#23856f", "#8062bc", "#e17b5d", "#55a4a0", "#ce6682", "#7186a4"];
-const charts = {};
+const { FIELD, clean, fold, normalizeRecord, readFile, graphRowsFromRecords } = window.JnlDashboardData;
+const GRAPH_TRANSFER_KEY = "jnl-2027-graph-data";
+const REPORT_DATA = document.getElementById("exported-report-data");
+const REPORT_MODE = Boolean(REPORT_DATA);
 let registrants = [];
 
 const $ = selector => document.querySelector(selector);
-const clean = value => String(value ?? "").trim();
-const fold = value => clean(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
-const normalizedHeader = value => fold(value).replace(/[^a-z0-9]/g, "");
-const isEmptyAnswer = value => ["", "nao", ".", "-"].includes(fold(value));
-const isYes = value => ["sim", "yes"].includes(fold(value));
-
-const barValueLabels = {
-  id: "barValueLabels",
-  afterDatasetsDraw(chart) {
-    if (chart.config.type !== "bar") return;
-    const horizontal = chart.options.indexAxis === "y";
-    const dataset = chart.data.datasets[0];
-    const metadata = chart.getDatasetMeta(0);
-    const { ctx, chartArea } = chart;
-    ctx.save();
-    ctx.font = "600 10px DM Sans, sans-serif";
-    ctx.textBaseline = "middle";
-    dataset.data.forEach((value, index) => {
-      const { x, y } = metadata.data[index].getProps(["x", "y"], true);
-      ctx.fillStyle = "#64748a";
-      if (horizontal) {
-        const labelX = value ? Math.max(chartArea.left + 12, x - 5) : chartArea.left + 5;
-        ctx.textAlign = value ? "right" : "left";
-        ctx.fillText(String(value), labelX, y);
-      } else {
-        ctx.textAlign = "center";
-        ctx.fillText(String(value), x, Math.max(chartArea.top + 6, y - 9));
-      }
-    });
-    ctx.restore();
-  }
-};
-
-const doughnutPercentLabels = {
-  id: "doughnutPercentLabels",
-  afterDatasetsDraw(chart) {
-    const dataset = chart.data.datasets[0];
-    const metadata = chart.getDatasetMeta(0);
-    const total = dataset.data.reduce((sum, value) => sum + Number(value || 0), 0);
-    if (!total) return;
-    const { ctx } = chart;
-    ctx.save();
-    ctx.fillStyle = "#fff";
-    ctx.font = "700 10px DM Sans, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    metadata.data.forEach((arc, index) => {
-      const value = Number(dataset.data[index] || 0);
-      const percentage = Math.round(value / total * 100);
-      if (!value || percentage < 8) return;
-      const props = arc.getProps(["startAngle", "endAngle", "innerRadius", "outerRadius", "x", "y"], true);
-      const angle = (props.startAngle + props.endAngle) / 2;
-      const radius = (props.innerRadius + props.outerRadius) / 2;
-      ctx.fillText(`${percentage}%`, props.x + Math.cos(angle) * radius, props.y + Math.sin(angle) * radius);
-    });
-    ctx.restore();
-  }
-};
-
-function titleCaseCity(value) {
-  const smallWords = new Set(["da", "das", "de", "do", "dos", "e"]);
-  return clean(value).toLocaleLowerCase("pt-BR").split(/(\s+|-)/).map((part, index, parts) => {
-    if (/^\s+$|^-$/u.test(part)) return part;
-    const wordIndex = parts.slice(0, index).filter(entry => !/^\s+$|^-$/u.test(entry)).length;
-    if (wordIndex && smallWords.has(part)) return part;
-    return part.replace(/^([a-záàâãéêíóôõúüç])/u, letter => letter.toLocaleUpperCase("pt-BR"));
-  }).join("");
-}
-
-function ageAtReference(value) {
-  const match = clean(value).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (!match) return null;
-  const day = Number(match[1]), month = Number(match[2]) - 1, year = Number(match[3]);
-  const birth = new Date(year, month, day);
-  if (birth.getFullYear() !== year || birth.getMonth() !== month || birth.getDate() !== day || birth > AGE_REFERENCE) return null;
-  return AGE_REFERENCE.getFullYear() - year - (AGE_REFERENCE.getMonth() < month || (AGE_REFERENCE.getMonth() === month && AGE_REFERENCE.getDate() < day) ? 1 : 0);
-}
-
-function ageBand(age) {
-  if (age === null) return "Não informada";
-  if (age < 18) return "<18";
-  if (age <= 21) return "18-21";
-  if (age <= 25) return "22-25";
-  if (age <= 30) return "26-30";
-  return "30+";
-}
-
-function splitValues(value) {
-  return clean(value).split(",").map(item => item.trim()).filter(Boolean);
-}
-
-function excelCellText(value, field) {
-  if (value instanceof Date) {
-    if (field === FIELD.birthDate) {
-      return `${String(value.getUTCDate()).padStart(2, "0")}/${String(value.getUTCMonth() + 1).padStart(2, "0")}/${value.getUTCFullYear()}`;
-    }
-    return value.toLocaleString("pt-BR");
-  }
-  if (field === FIELD.birthDate && typeof value === "number") {
-    const date = window.XLSX.SSF.parse_date_code(value);
-    if (date) return `${String(date.d).padStart(2, "0")}/${String(date.m).padStart(2, "0")}/${date.y}`;
-  }
-  return value == null ? "" : String(value).trim();
-}
-
-function normalizeRecord(raw) {
-  const row = {};
-  for (const [heading, value] of Object.entries(raw)) {
-    const field = heading.replace(/^\uFEFF/, "").trim();
-    row[field] = excelCellText(value, field);
-  }
-  row[FIELD.diocese] = clean(row[FIELD.diocese]).replace(/^\s*\d+\.\s*/, "").trim() || "Não informada";
-  row[FIELD.city] = titleCaseCity(row[FIELD.city]);
-  for (const [field] of HEALTH_FIELDS) if (isEmptyAnswer(row[field])) row[field] = "";
-  row._age = ageAtReference(row[FIELD.birthDate]);
-  row._ageBand = ageBand(row._age);
-  row._ministries = splitValues(row[FIELD.ministry]);
-  row._querigmatic = splitValues(row[FIELD.querigmatic]);
-  row._sacraments = splitValues(row[FIELD.sacraments]);
-  row._veteran = isYes(row[FIELD.veteran]);
-  row._healthAlert = Boolean(row[FIELD.medication] || isYes(row[FIELD.psychological]) || isYes(row[FIELD.psychiatric]));
-  row._minor = row._age !== null && row._age < 18;
-  row._healthBadges = HEALTH_FIELDS.filter(([field]) => Boolean(row[field])).map(([, label]) => label);
-  if (isYes(row[FIELD.psychological])) row._healthBadges.push("Acomp. psicológico");
-  if (isYes(row[FIELD.psychiatric])) row._healthBadges.push("Acomp. psiquiátrico");
-  row._letterStatus = letterStatus(row[FIELD.letter]);
-  row._letterDelivered = row._letterStatus === "delivered";
-  row._letterCoordinator = row._letterStatus === "coordinator";
-  row._driveLink = clean(row[FIELD.drive]);
-  return row;
-}
-
-function letterStatus(value) {
-  const normalized = fold(value);
-  if (normalized.includes("coord")) return "coordinator";
-  if (["sim", "entregue", "true", "ok", "x"].includes(normalized)) return "delivered";
-  return "pending";
-}
-
-function countBy(rows, getValues) {
-  const counts = new Map();
-  for (const row of rows) {
-    const values = getValues(row);
-    for (const value of (Array.isArray(values) ? values : [values])) {
-      const label = clean(value) || "Não informado";
-      counts.set(label, (counts.get(label) || 0) + 1);
-    }
-  }
-  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "pt-BR"));
-}
 
 function filteredRows() {
   const diocese = $("#filter-diocese").value;
@@ -207,8 +33,10 @@ function setKpis(rows) {
   $("#kpi-ok").textContent = ok.toLocaleString("pt-BR");
   $("#kpi-pending").textContent = pending.toLocaleString("pt-BR");
   $("#kpi-dioceses").textContent = String(dioceses.size);
-  $("#kpi-age").innerHTML = `${ages.length ? (ages.reduce((sum, age) => sum + age, 0) / ages.length).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : "—"}<small> anos</small>`;
-  $("#kpi-health").textContent = String(rows.filter(row => row._healthAlert).length);
+  const ageKpi = $("#kpi-age");
+  if (ageKpi) ageKpi.innerHTML = `${ages.length ? (ages.reduce((sum, age) => sum + age, 0) / ages.length).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : "—"}<small> anos</small>`;
+  const healthKpi = $("#kpi-health");
+  if (healthKpi) healthKpi.textContent = String(rows.filter(row => row._healthAlert).length);
   $("#kpi-veterans").innerHTML = `${rows.length ? Math.round(veterans / rows.length * 100) : 0}<small>%</small>`;
   $("#kpi-veteran-count").textContent = String(veterans);
   $("#kpi-letter-percent").innerHTML = `${eligibleForLetter ? Math.round(lettersDelivered / eligibleForLetter * 100) : 0}<small>%</small>`;
@@ -217,104 +45,15 @@ function setKpis(rows) {
   $("#kpi-letter-coordinators").textContent = String(lettersCoordinators);
 }
 
-function makeBar(id, entries, horizontal = false, clickable = false) {
-  if (charts[id]) charts[id].destroy();
-  const labels = entries.map(([label]) => label);
-  charts[id] = new Chart(document.getElementById(id), {
-    type: "bar",
-    data: { labels, datasets: [{ data: entries.map(([, count]) => count), backgroundColor: labels.map((_, i) => COLORS[i % COLORS.length]), borderRadius: 5, maxBarThickness: 25 }] },
-    plugins: [barValueLabels],
-    options: {
-      indexAxis: horizontal ? "y" : "x", responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { display: false }, tooltip: { backgroundColor: "#102544", padding: 9, callbacks: { label: context => ` ${context.parsed[horizontal ? "x" : "y"]} inscritos` } } },
-      scales: {
-        x: { beginAtZero: true, grid: { color: "#edf1f5", drawBorder: false }, ticks: { color: "#8290a1", precision: 0, font: { size: 9 } } },
-        y: { grid: { display: false, drawBorder: false }, ticks: { color: "#64748a", font: { size: 9 } } }
-      },
-      onClick: clickable ? (_event, elements) => {
-        if (!elements.length) return;
-        const selected = labels[elements[0].index];
-        $("#filter-diocese").value = $("#filter-diocese").value === selected ? "" : selected;
-        renderDashboard();
-      } : undefined,
-      onHover: clickable ? (event, elements) => { event.native.target.style.cursor = elements.length ? "pointer" : "default"; } : undefined
-    }
-  });
-}
-
-function makeDoughnut(id, entries, showPercentage = false, letterChart = false) {
-  if (charts[id]) charts[id].destroy();
-  const labels = entries.map(([label]) => label);
-  charts[id] = new Chart(document.getElementById(id), {
-    type: "doughnut",
-    data: { labels, datasets: [{ data: entries.map(([, count]) => count), backgroundColor: letterChart ? ["#23856f", "#e4a344", "#8062bc"] : labels.map((_, i) => COLORS[i % COLORS.length]), borderColor: "#fff", borderWidth: 3, hoverOffset: 5 }] },
-    plugins: showPercentage ? [doughnutPercentLabels] : [],
-    options: {
-      responsive: true, maintainAspectRatio: false, cutout: "67%",
-      plugins: {
-        legend: { position: "right", labels: { color: "#64748a", boxWidth: 9, boxHeight: 9, padding: 11, font: { size: 9 }, usePointStyle: true, pointStyle: "circle" } },
-        tooltip: { callbacks: { label: context => {
-          const total = context.dataset.data.reduce((sum, value) => sum + value, 0);
-          const eligible = letterChart ? total - (context.dataset.data[2] || 0) : total;
-          const percentage = letterChart && context.label !== "Coordenador"
-            ? eligible ? Math.round(context.parsed / eligible * 100) : 0
-            : total ? Math.round(context.parsed / total * 100) : 0;
-          if (letterChart && context.label === "Coordenador") {
-            return ` Coordenador: ${context.parsed} (${percentage}% do total; isento, fora do cálculo de pendências)`;
-          }
-          if (letterChart) return ` ${context.label}: ${context.parsed} (${percentage}% dos elegíveis)`;
-          return showPercentage ? ` ${context.label}: ${percentage}% (${context.parsed})` : ` ${context.label}: ${context.parsed}`;
-        } } }
-      }
-    }
-  });
-}
-
-function renderCharts(rows) {
-  const dioceses = countBy(rows, row => row[FIELD.diocese]).sort((a, b) => a[0].localeCompare(b[0], "pt-BR"));
-  makeBar("chart-diocese", dioceses, true, true);
-  const ministries = countBy(rows, row => row._ministries);
-  makeBar("chart-ministries", ministries.length ? ministries : [["Nenhum informado", 0]], true);
-  const ages = new Map(countBy(rows, row => row._ageBand));
-  const ageOrder = ["<18", "18-21", "22-25", "26-30", "30+"];
-  makeDoughnut("chart-age", ageOrder.map(label => [label, ages.get(label) || 0]));
-  makeDoughnut("chart-sex", countBy(rows, row => row[FIELD.sex]));
-  makeDoughnut("chart-letters", [
-    ["Entregue", rows.filter(row => row._letterStatus === "delivered").length],
-    ["Pendente", rows.filter(row => row._letterStatus === "pending").length],
-    ["Coordenador", rows.filter(row => row._letterStatus === "coordinator").length]
-  ], true, true);
-
-  const basicOrder = ["Sim", "Não, estou fazendo", "Não, não iniciei"];
-  const basicCounts = new Map(countBy(rows, row => {
-    const answer = fold(row[FIELD.basic]);
-    if (answer === "sim") return "Sim";
-    if (answer.startsWith("nao, estou fazendo") || answer.startsWith("nao estou fazendo")) return "Não, estou fazendo";
-    if (answer.startsWith("nao, nao iniciei") || answer.startsWith("nao nao iniciei")) return "Não, não iniciei";
-    return clean(row[FIELD.basic]) || "Não informado";
-  }));
-  const basic = basicOrder.map(label => [label, basicCounts.get(label) || 0]);
-  for (const entry of basicCounts) if (!basicOrder.includes(entry[0])) basic.push(entry);
-  makeBar("chart-basic", basic, true);
-  const querigmatic = countBy(rows, row => row._querigmatic);
-  makeBar("chart-querigmatico", querigmatic.length ? querigmatic : [["Nenhuma etapa informada", 0]], true);
-  const sacraments = countBy(rows, row => row._sacraments);
-  makeBar("chart-sacraments", sacraments.length ? sacraments : [["Nenhum informado", 0]], true);
-  makeBar("chart-marital", countBy(rows, row => row[FIELD.marital]), true);
-  makeDoughnut("chart-experience", [["Estreantes", rows.filter(row => !row._veteran).length], ["Já participou", rows.filter(row => row._veteran).length]]);
-}
-
 function appendBadge(parent, text, className) {
   const badge = document.createElement("span");
   badge.className = className; badge.textContent = text; parent.append(badge);
 }
 
-function visibleTableRows(rows = filteredRows(), includeAttentionFilter = true) {
+function visibleTableRows(rows = filteredRows()) {
   const search = fold($("#search-input").value);
-  const attentionOnly = $("#quick-attention")?.checked;
   return rows.filter(row => {
     if (search && !fold(`${row[FIELD.name]} ${row[FIELD.city]}`).includes(search)) return false;
-    if (includeAttentionFilter && attentionOnly && !row._healthBadges.length && !row._minor) return false;
     return true;
   });
 }
@@ -339,10 +78,7 @@ function renderTable(rows) {
     person.className = "person-name"; person.textContent = record[FIELD.name] || "Sem nome";
     const city = document.createElement("small"); city.textContent = record[FIELD.city] || "Cidade não informada";
     person.append(city); nameCell.append(person);
-    const ageCell = document.createElement("td");
-    if (record._age === null) ageCell.textContent = "—";
-    else appendBadge(ageCell, `${record._age} anos`, record._minor ? "age-badge minor" : "age-badge");
-    const cells = [nameCell, ageCell];
+    const cells = [nameCell];
     const origin = document.createElement("td");
     origin.textContent = `${record[FIELD.diocese]}${record[FIELD.city] ? ` · ${record[FIELD.city]}` : ""}`;
     cells.push(origin);
@@ -371,12 +107,6 @@ function renderTable(rows) {
       letterCell.append(document.createElement("br"), driveLink);
     }
     cells.push(letterCell);
-    const healthCell = document.createElement("td");
-    const health = document.createElement("div"); health.className = "health-list";
-    record._healthBadges.forEach(label => appendBadge(health, label, label.startsWith("Acomp.") ? "health-badge health-psych" : "health-badge"));
-    if (!record._healthBadges.length) { const none = document.createElement("span"); none.className = "no-alert"; none.textContent = "Nenhum alerta"; health.append(none); }
-    healthCell.append(health);
-    cells.push(healthCell);
     tr.append(...cells);
     body.append(tr);
   }
@@ -500,7 +230,6 @@ function addFilterOptions(selector, values) {
 function renderDashboard() {
   const rows = filteredRows();
   setKpis(rows);
-  renderCharts(rows);
   renderTable(rows);
   renderLetterSection(rows);
 }
@@ -511,117 +240,133 @@ function populateFilters() {
   addFilterOptions("#filter-sex", [...new Set(registrants.map(row => row[FIELD.sex]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR")));
 }
 
-function readWorksheetRows(worksheet) {
-  const reference = worksheet["!ref"];
-  if (!reference) return [];
-  const range = XLSX.utils.decode_range(reference);
-  const headers = [];
-  for (let column = range.s.c; column <= range.e.c; column += 1) {
-    const cell = worksheet[XLSX.utils.encode_cell({ r: range.s.r, c: column })];
-    headers.push(clean(cell?.v ?? cell?.w ?? ""));
-  }
-
-  const rows = [];
-  for (let rowNumber = range.s.r + 1; rowNumber <= range.e.r; rowNumber += 1) {
-    const row = {};
-    const formulas = {};
-    headers.forEach((header, offset) => {
-      if (!header) return;
-      const cell = worksheet[XLSX.utils.encode_cell({ r: rowNumber, c: range.s.c + offset })];
-      row[header] = cell?.v ?? "";
-      if (cell?.f) formulas[normalizedHeader(header)] = cell.f;
-    });
-    if (Object.values(row).some(value => value !== "" && value !== null)) {
-      row.__sheetRowNumber = rowNumber + 1;
-      row.__formulas = formulas;
-      rows.push(row);
-    }
-  }
-  return rows;
+function currentFilters() {
+  return {
+    diocese: $("#filter-diocese").value,
+    status: $("#filter-status").value,
+    sex: $("#filter-sex").value,
+    veteran: $("#filter-veteran").value
+  };
 }
 
-function valueForHeader(row, ...headers) {
-  const wanted = new Set(headers.map(normalizedHeader));
-  const key = Object.keys(row).find(header => wanted.has(normalizedHeader(header)));
-  return key ? row[key] : "";
+function restoreFilters(filters = {}) {
+  for (const [key, selector] of Object.entries({
+    diocese: "#filter-diocese",
+    status: "#filter-status",
+    sex: "#filter-sex",
+    veteran: "#filter-veteran"
+  })) {
+    const select = $(selector);
+    if ([...select.options].some(option => option.value === filters[key])) select.value = filters[key];
+  }
 }
 
-function formulaSourceRow(formulas, mainSheetName) {
-  for (const formula of Object.values(formulas || {})) {
-    const expression = String(formula).replace(/^=/, "");
-    const pattern = /(?:'((?:[^']|'')+)'|([^'!]+))!\$?[A-Z]{1,3}\$?(\d+)/gi;
-    let match;
-    while ((match = pattern.exec(expression))) {
-      const sheetName = (match[1] || match[2]).replace(/''/g, "'");
-      if (normalizedHeader(sheetName) === normalizedHeader(mainSheetName)) return Number(match[3]);
-    }
+function storeGraphData() {
+  if (REPORT_MODE || !registrants.length) return true;
+  try {
+    sessionStorage.setItem(GRAPH_TRANSFER_KEY, JSON.stringify({
+      version: 1,
+      records: graphRowsFromRecords(registrants),
+      filters: currentFilters()
+    }));
+    return true;
+  } catch {
+    $("#load-status").textContent = "Não foi possível guardar os dados resumidos para a página de gráficos. Você ainda pode abrir essa página e carregar a planilha novamente.";
+    $("#load-status").classList.add("error");
+    return false;
   }
-  return null;
 }
 
-function mergeLetterSheet(mainRows, letterRows, mainSheetName) {
-  const mainBySheetRow = new Map(mainRows.map(row => [Number(row.__sheetRowNumber), row]));
-  const byIdentity = new Map();
-  const byName = new Map();
-  for (const row of mainRows) {
-    const code = fold(valueForHeader(row, FIELD.registrationCode));
-    if (code) byIdentity.set(`code:${code}`, row);
-    const email = fold(valueForHeader(row, "Email"));
-    if (email) byIdentity.set(`email:${email}`, row);
-    const name = fold(valueForHeader(row, FIELD.name));
-    if (name) {
-      const entries = byName.get(name) || [];
-      entries.push(row);
-      byName.set(name, entries);
+function sanitizedReportRows() {
+  const fields = [
+    FIELD.name,
+    FIELD.status,
+    FIELD.sex,
+    FIELD.diocese,
+    FIELD.city,
+    FIELD.ministry,
+    FIELD.veteran,
+    FIELD.letter,
+    FIELD.drive
+  ];
+  return registrants.map(record => Object.fromEntries(fields.map(field => [field, record[field] || ""])));
+}
+
+function inlineStylesheet() {
+  for (const sheet of document.styleSheets) {
+    if (!sheet.href || !sheet.href.includes("style.css")) continue;
+    try {
+      return [...sheet.cssRules].map(rule => rule.cssText).join("\n");
+    } catch {
+      break;
     }
   }
+  return "";
+}
 
-  const lettersByRow = new Map();
-  for (const letterRow of letterRows) {
-    let mainRowNumber = formulaSourceRow(letterRow.__formulas, mainSheetName);
-    let mainRow = mainRowNumber === null ? null : mainBySheetRow.get(mainRowNumber);
+function escapedInlineScript(source) {
+  return source.replace(/<\/script/gi, "<\\/script");
+}
 
-    if (!mainRow) {
-      const reference = clean(valueForHeader(letterRow, "Referência"));
-      if (/^\d+$/.test(reference)) mainRow = mainBySheetRow.get(Number(reference)) || null;
-      const code = fold(valueForHeader(letterRow, FIELD.registrationCode, "Código"));
-      if (!mainRow && code) mainRow = byIdentity.get(`code:${code}`) || null;
-      const email = fold(valueForHeader(letterRow, "Email"));
-      if (!mainRow && email) mainRow = byIdentity.get(`email:${email}`) || null;
-      if (!mainRow && /^\d+$/.test(code)) mainRow = mainBySheetRow.get(Number(code)) || null;
+async function exportReport() {
+  const status = $("#load-status");
+  status.classList.remove("error");
+  try {
+    const stylesheet = inlineStylesheet();
+    if (!stylesheet) throw new Error("Não foi possível incorporar o estilo do dashboard ao relatório.");
+    const sources = await Promise.all(["dashboard-data.js", "app.js"].map(async filename => {
+      const url = new URL(filename, location.href);
+      url.searchParams.set("export", String(Date.now()));
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) throw new Error(`Não foi possível incorporar ${filename} ao relatório.`);
+      return response.text();
+    }));
+    const reportDocument = document.documentElement.cloneNode(true);
+    const reportHead = reportDocument.querySelector("head");
+    const reportBody = reportDocument.querySelector("body");
+
+    reportDocument.querySelectorAll("link, script[src]").forEach(element => element.remove());
+    reportDocument.querySelectorAll(".topbar-upload, #excel-file, .export-report-button, .charts-link, .final-navigation").forEach(element => element.remove());
+    reportDocument.querySelector("#kpi-age")?.closest(".kpi-card")?.remove();
+    reportDocument.querySelector("#kpi-health")?.closest(".kpi-card")?.remove();
+    reportDocument.querySelector("#registrants-body")?.replaceChildren();
+    reportDocument.querySelector("#letters-dioceses")?.replaceChildren();
+    reportDocument.querySelector("#dialog-content")?.replaceChildren();
+    reportDocument.querySelector("#registrant-dialog")?.removeAttribute("open");
+    reportDocument.querySelector("#load-status").textContent = "Relatório local · dados incorporados neste arquivo.";
+    reportDocument.querySelector("title").textContent = "Relatório JNL 2027";
+
+    const styleElement = document.createElement("style");
+    styleElement.textContent = stylesheet;
+    reportHead.append(styleElement);
+    const dataElement = document.createElement("script");
+    dataElement.id = "exported-report-data";
+    dataElement.type = "application/json";
+    dataElement.textContent = JSON.stringify(sanitizedReportRows()).replace(/</g, "\\u003c");
+    reportHead.append(dataElement);
+    const filtersElement = document.createElement("script");
+    filtersElement.id = "exported-report-filters";
+    filtersElement.type = "application/json";
+    filtersElement.textContent = JSON.stringify(currentFilters()).replace(/</g, "\\u003c");
+    reportHead.append(filtersElement);
+
+    for (const source of sources) {
+      const script = document.createElement("script");
+      script.textContent = escapedInlineScript(source);
+      reportBody.append(script);
     }
-    if (!mainRow) {
-      const name = fold(valueForHeader(letterRow, FIELD.name));
-      const candidates = byName.get(name) || [];
-      const diocese = fold(valueForHeader(letterRow, "Arqui/Diocese", FIELD.diocese));
-      const matchingDiocese = candidates.filter(row =>
-        !diocese || fold(valueForHeader(row, FIELD.diocese)) === diocese
-      );
-      if (matchingDiocese.length === 1) mainRow = matchingDiocese[0];
-      else if (candidates.length === 1) mainRow = candidates[0];
-    }
-    if (!mainRow) mainRow = mainBySheetRow.get(Number(letterRow.__sheetRowNumber)) || null;
-    if (!mainRow) continue;
 
-    const mainRowKey = Number(mainRow.__sheetRowNumber);
-    const letter = valueForHeader(letterRow, FIELD.letter);
-    const drive = valueForHeader(letterRow, FIELD.drive);
-    const previous = lettersByRow.get(mainRowKey) || {};
-    lettersByRow.set(mainRowKey, {
-      letter: clean(letter) ? letter : previous.letter,
-      drive: clean(drive) ? drive : previous.drive
-    });
+    const blob = new Blob(["<!doctype html>\n", reportDocument.outerHTML], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `relatorio-jnl-2027-${new Date().toISOString().slice(0, 10)}.html`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    status.textContent = error instanceof Error ? error.message : "Não foi possível gerar o relatório.";
+    status.classList.add("error");
   }
-
-  return mainRows.map(row => {
-    const match = lettersByRow.get(Number(row.__sheetRowNumber));
-    if (!match) return row;
-    return {
-      ...row,
-      [FIELD.letter]: clean(match.letter) ? match.letter : valueForHeader(row, FIELD.letter),
-      [FIELD.drive]: clean(match.drive) ? match.drive : valueForHeader(row, FIELD.drive)
-    };
-  });
 }
 
 async function loadFile(file) {
@@ -629,51 +374,24 @@ async function loadFile(file) {
   status.classList.remove("error");
   status.textContent = "Lendo o arquivo localmente…";
   try {
-    if (!window.Chart) throw new Error("Não foi possível carregar a biblioteca de gráficos.");
-    const extension = file.name.toLocaleLowerCase("pt-BR").split(".").pop();
-    let rows;
-    if (extension === "csv") {
-      if (!window.Papa) throw new Error("Não foi possível carregar o leitor de CSV.");
-      const text = new TextDecoder("iso-8859-1").decode(await file.arrayBuffer());
-      const parsed = Papa.parse(text, { header: true, delimiter: ";", skipEmptyLines: "greedy" });
-      if (parsed.errors.length) {
-        const error = parsed.errors[0];
-        throw new Error(`CSV inválido na linha ${error.row + 1}: ${error.message}`);
-      }
-      rows = parsed.data;
-    } else if (extension === "xlsx" || extension === "xls") {
-      if (!window.XLSX) throw new Error("Não foi possível carregar o leitor de Excel.");
-      const workbook = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true, cellFormula: true });
-      if (!workbook.SheetNames.length) throw new Error("A planilha não contém abas para leitura.");
-      const lettersSheetName = workbook.SheetNames.find(name => {
-        const normalized = normalizedHeader(name);
-        return normalized.includes("carta") || normalized.includes("envio");
-      });
-      const mainSheetName = workbook.SheetNames.find(name => normalizedHeader(name) === "inscricoes") ||
-        workbook.SheetNames.find(name => name !== lettersSheetName) ||
-        workbook.SheetNames[0];
-      rows = readWorksheetRows(workbook.Sheets[mainSheetName]);
-      if (lettersSheetName) {
-        rows = mergeLetterSheet(rows, readWorksheetRows(workbook.Sheets[lettersSheetName]), mainSheetName);
-      }
-    } else {
-      throw new Error("Selecione um arquivo .xlsx, .xls ou .csv.");
-    }
-    registrants = rows.map(row => {
-      const record = { ...row };
-      delete record.__sheetRowNumber;
-      delete record.__formulas;
-      return normalizeRecord(record);
-    })
-      .filter(row => fold(row[FIELD.cancelled]) !== "sim" && row[FIELD.name]);
-    if (!registrants.length) throw new Error("Não há inscrições ativas no arquivo selecionado.");
+    registrants = await readFile(file);
     populateFilters();
     $("#dashboard-content").hidden = false;
+    document.querySelectorAll(".export-report-button").forEach(button => { button.disabled = false; });
     status.textContent = `${file.name} · ${registrants.length} inscrições ativas · processadas somente neste navegador.`;
     renderDashboard();
+    storeGraphData();
   } catch (error) {
     registrants = [];
     $("#dashboard-content").hidden = true;
+    document.querySelectorAll(".export-report-button").forEach(button => { button.disabled = true; });
+    try {
+      sessionStorage.removeItem(GRAPH_TRANSFER_KEY);
+    } catch {
+      status.textContent = "O arquivo não pôde ser carregado e os dados de gráficos não puderam ser limpos desta sessão.";
+      status.classList.add("error");
+      return;
+    }
     status.textContent = error instanceof Error ? error.message : "Não foi possível processar o arquivo selecionado.";
     status.classList.add("error");
   }
@@ -685,22 +403,25 @@ $("#excel-file")?.addEventListener("change", event => {
   input.value = "";
   if (file) loadFile(file);
 });
-["#filter-diocese", "#filter-status", "#filter-sex", "#filter-veteran"].forEach(selector => $(selector).addEventListener("change", renderDashboard));
+["#filter-diocese", "#filter-status", "#filter-sex", "#filter-veteran"].forEach(selector => $(selector).addEventListener("change", () => {
+  renderDashboard();
+  storeGraphData();
+}));
 $("#search-input").addEventListener("input", () => {
   renderTable(filteredRows());
 });
-$("#quick-attention")?.addEventListener("change", () => renderTable(filteredRows()));
+document.querySelectorAll(".charts-link").forEach(link => link.addEventListener("click", event => {
+  if (!storeGraphData()) event.preventDefault();
+}));
+document.querySelectorAll(".export-report-button").forEach(button => button.addEventListener("click", exportReport));
 $("#clear-filters").addEventListener("click", () => {
   $("#filter-diocese").value = "";
   $("#filter-status").value = "";
   $("#filter-sex").value = "";
   $("#filter-veteran").value = "";
   $("#search-input").value = "";
-  $("#quick-attention").checked = false;
   renderDashboard();
-});
-$("#top-letters-button")?.addEventListener("click", () => {
-  $("#secao-cartas-envio").scrollIntoView({ behavior: "smooth" });
+  storeGraphData();
 });
 $("#back-to-top")?.addEventListener("click", () => {
   $("#topo").scrollIntoView({ behavior: "smooth" });
@@ -709,3 +430,21 @@ $("#dialog-close").addEventListener("click", () => $("#registrant-dialog").close
 $("#registrant-dialog").addEventListener("click", event => {
   if (event.target === $("#registrant-dialog")) $("#registrant-dialog").close();
 });
+
+if (REPORT_MODE) {
+  try {
+    const data = JSON.parse(REPORT_DATA.textContent);
+    if (!Array.isArray(data)) throw new Error("Os dados do relatório não estão em um formato válido.");
+    registrants = data.map(normalizeRecord).filter(row => row[FIELD.name]);
+    if (!registrants.length) throw new Error("O relatório não contém inscrições para exibir.");
+    populateFilters();
+    const savedFilters = JSON.parse($("#exported-report-filters")?.textContent || "{}");
+    restoreFilters(savedFilters);
+    $("#dashboard-content").hidden = false;
+    $("#load-status").textContent = "Relatório local · dados incorporados neste arquivo.";
+    renderDashboard();
+  } catch (error) {
+    $("#load-status").textContent = error instanceof Error ? error.message : "Não foi possível abrir o relatório.";
+    $("#load-status").classList.add("error");
+  }
+}

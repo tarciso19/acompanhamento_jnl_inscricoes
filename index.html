@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js" defer></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script src="dashboard-data.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -24,7 +24,7 @@
       </a>
       <div class="topbar-right">
         <span class="local-badge"><i></i> Processamento local</span>
-        <!-- <button id="top-letters-button" class="secondary-button" type="button" hidden>Cartas de Envio</button> -->
+        <a class="secondary-button charts-link" href="graficos.html">Ver Gráficos</a>
         <label class="upload-button topbar-upload" for="excel-file">Selecionar arquivo</label>
         <input id="excel-file" class="file-input" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv">
       </div>
@@ -88,49 +88,6 @@
           </article>
         </section>
 
-        <section class="charts-grid" aria-label="Gráficos das inscrições">
-          <article class="chart-card chart-feature">
-            <div class="card-heading"><div><p class="eyebrow">ORIGEM</p><h2>Inscritos por Arqui/Diocese</h2></div><span class="chart-hint">Clique em uma barra para filtrar</span></div>
-            <div class="chart-wrap chart-diocese-wrap"><canvas id="chart-diocese" role="img" aria-label="Inscritos por arquidiocese ou diocese"></canvas></div>
-          </article>
-          <article class="chart-card">
-            <div class="card-heading"><div><p class="eyebrow">SERVIÇO</p><h2>Ministérios</h2></div></div>
-            <div class="chart-wrap chart-medium"><canvas id="chart-ministries" role="img" aria-label="Distribuição por ministério de serviço"></canvas></div>
-          </article>
-          <article class="chart-card">
-            <div class="card-heading"><div><p class="eyebrow">PERFIL</p><h2>Faixa etária</h2></div></div>
-            <div class="chart-wrap chart-small"><canvas id="chart-age" role="img" aria-label="Distribuição por faixa etária"></canvas></div>
-          </article>
-          <article class="chart-card">
-            <div class="card-heading"><div><p class="eyebrow">PERFIL</p><h2>Sexo</h2></div></div>
-            <div class="chart-wrap chart-small"><canvas id="chart-sex" role="img" aria-label="Distribuição por sexo"></canvas></div>
-          </article>
-          <article class="chart-card">
-            <div class="card-heading"><div><p class="eyebrow">DOCUMENTAÇÃO</p><h2>Cartas de envio</h2><p class="section-copy">Fatias mostram o total; a taxa considera elegíveis, excluindo coordenadores isentos.</p></div></div>
-            <div class="chart-wrap chart-small"><canvas id="chart-letters" role="img" aria-label="Distribuição de cartas entregues, pendentes e de coordenadores isentos"></canvas></div>
-          </article>
-          <article class="chart-card">
-            <div class="card-heading"><div><p class="eyebrow">FORMAÇÃO RCC</p><h2>Módulo básico</h2></div></div>
-            <div class="chart-wrap chart-medium"><canvas id="chart-basic" role="img" aria-label="Conclusão do módulo básico"></canvas></div>
-          </article>
-          <article class="chart-card">
-            <div class="card-heading"><div><p class="eyebrow">FORMAÇÃO RCC</p><h2>Etapas querigmáticas</h2></div></div>
-            <div class="chart-wrap chart-medium"><canvas id="chart-querigmatico" role="img" aria-label="Etapas do módulo querigmático concluídas"></canvas></div>
-          </article>
-          <article class="chart-card">
-            <div class="card-heading"><div><p class="eyebrow">SACRAMENTOS</p><h2>Sacramentos</h2></div></div>
-            <div class="chart-wrap chart-medium"><canvas id="chart-sacraments" role="img" aria-label="Sacramentos dos inscritos"></canvas></div>
-          </article>
-          <article class="chart-card">
-            <div class="card-heading"><div><p class="eyebrow">PERFIL</p><h2>Estado civil</h2></div></div>
-            <div class="chart-wrap chart-medium"><canvas id="chart-marital" role="img" aria-label="Estado civil dos inscritos"></canvas></div>
-          </article>
-          <article class="chart-card chart-experience">
-            <div class="card-heading"><div><p class="eyebrow">EXPERIÊNCIA JNL</p><h2>Uma missão, muitas histórias</h2></div></div>
-            <div class="chart-wrap chart-medium"><canvas id="chart-experience" role="img" aria-label="Estreantes e veteranos do JNL"></canvas></div>
-          </article>
-        </section>
-
         <section id="secao-cartas-envio" class="letters-section">
           <div class="letters-heading">
             <div><p class="eyebrow">DOCUMENTAÇÃO</p><h2>Cartas de Envio</h2><p class="section-copy">Acompanhe entregas, pendências e isenções por Arqui/Diocese.</p></div>
@@ -140,22 +97,31 @@
           <p id="letters-empty" class="empty-state" hidden>Nenhuma diocese corresponde ao filtro selecionado.</p>
         </section>
 
-        <section class="registrants-section">
+        <section id="secao-tabela-detalhes" class="registrants-section">
           <div class="registrants-heading">
             <div><p class="eyebrow">ACOMPANHAMENTO</p><h2>Inscritos &amp; triagem</h2><p class="section-copy">Acesse uma inscrição para ver seus detalhes.</p></div>
             <div class="table-count"><strong id="table-count">0</strong><span>inscritos</span></div>
           </div>
           <div class="table-tools">
             <label class="search-box"><span aria-hidden="true">⌕</span><input id="search-input" type="search" placeholder="Buscar por nome ou cidade…" autocomplete="off"></label>
-            <label class="quick-filter"><input id="quick-attention" type="checkbox"><span class="custom-check" aria-hidden="true"></span><span>Alertas de saúde ou menores</span></label>
+            <button id="export-report" class="upload-button export-report-button" type="button" disabled>Exportar Relatório</button>
           </div>
           <div class="table-scroll">
             <table>
-              <thead><tr><th>Nome</th><th>Idade</th><th>Diocese / Cidade</th><th>Status</th><th>Ministério</th><th>Experiência JNL</th><th>Carta de Envio</th><th>Saúde / acompanhamento</th></tr></thead>
+              <thead><tr><th>Nome</th><th>Diocese / Cidade</th><th>Status</th><th>Ministério</th><th>Experiência JNL</th><th>Carta de Envio</th></tr></thead>
               <tbody id="registrants-body"></tbody>
             </table>
             <div id="empty-table" class="empty-state" hidden>Nenhuma inscrição corresponde aos filtros.</div>
           </div>
+        </section>
+
+        <section class="final-navigation">
+          <div>
+            <p class="eyebrow">VISUALIZAÇÃO ANALÍTICA</p>
+            <h2>Explore os gráficos da missão</h2>
+            <p class="section-copy">Distribuições e indicadores detalhados, atualizados pelos filtros do painel.</p>
+          </div>
+          <a class="upload-button charts-link" href="graficos.html">Ver Gráficos <span aria-hidden="true">→</span></a>
         </section>
 
       </section>
