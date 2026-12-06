@@ -3,9 +3,14 @@
 /base_original/
 /bases_originais/
 /data/inscricoes.csv
+/data/inscricoes.xlsx
+/data/inscricoes.tmp.xlsx
+/data/backups/
 /data/*inscricoes*.csv
 /*inscricoes*.csv
 /*inscricoes*.xlsx
+/utils/__pycache__/
 /reports_locais/
 /relatorios_locais/
 /*.triagem.html
+env
