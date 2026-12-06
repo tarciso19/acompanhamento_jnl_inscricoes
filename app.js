@@ -1,9 +1,7 @@
 "use strict";
 
-const { FIELD, clean, fold, normalizeRecord, readFile, graphRowsFromRecords } = window.JnlDashboardData;
+const { FIELD, clean, fold, readFile, graphRowsFromRecords } = window.JnlDashboardData;
 const GRAPH_TRANSFER_KEY = "jnl-2027-graph-data";
-const REPORT_DATA = document.getElementById("exported-report-data");
-const REPORT_MODE = Boolean(REPORT_DATA);
 let registrants = [];
 
 const $ = selector => document.querySelector(selector);
@@ -33,10 +31,8 @@ function setKpis(rows) {
   $("#kpi-ok").textContent = ok.toLocaleString("pt-BR");
   $("#kpi-pending").textContent = pending.toLocaleString("pt-BR");
   $("#kpi-dioceses").textContent = String(dioceses.size);
-  const ageKpi = $("#kpi-age");
-  if (ageKpi) ageKpi.innerHTML = `${ages.length ? (ages.reduce((sum, age) => sum + age, 0) / ages.length).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : "—"}<small> anos</small>`;
-  const healthKpi = $("#kpi-health");
-  if (healthKpi) healthKpi.textContent = String(rows.filter(row => row._healthAlert).length);
+  $("#kpi-age").innerHTML = `${ages.length ? (ages.reduce((sum, age) => sum + age, 0) / ages.length).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : "—"}<small> anos</small>`;
+  $("#kpi-health").textContent = String(rows.filter(row => row._healthAlert).length);
   $("#kpi-veterans").innerHTML = `${rows.length ? Math.round(veterans / rows.length * 100) : 0}<small>%</small>`;
   $("#kpi-veteran-count").textContent = String(veterans);
   $("#kpi-letter-percent").innerHTML = `${eligibleForLetter ? Math.round(lettersDelivered / eligibleForLetter * 100) : 0}<small>%</small>`;
@@ -249,20 +245,8 @@ function currentFilters() {
   };
 }
 
-function restoreFilters(filters = {}) {
-  for (const [key, selector] of Object.entries({
-    diocese: "#filter-diocese",
-    status: "#filter-status",
-    sex: "#filter-sex",
-    veteran: "#filter-veteran"
-  })) {
-    const select = $(selector);
-    if ([...select.options].some(option => option.value === filters[key])) select.value = filters[key];
-  }
-}
-
 function storeGraphData() {
-  if (REPORT_MODE || !registrants.length) return true;
+  if (!registrants.length) return true;
   try {
     sessionStorage.setItem(GRAPH_TRANSFER_KEY, JSON.stringify({
       version: 1,
@@ -277,98 +261,6 @@ function storeGraphData() {
   }
 }
 
-function sanitizedReportRows() {
-  const fields = [
-    FIELD.name,
-    FIELD.status,
-    FIELD.sex,
-    FIELD.diocese,
-    FIELD.city,
-    FIELD.ministry,
-    FIELD.veteran,
-    FIELD.letter,
-    FIELD.drive
-  ];
-  return registrants.map(record => Object.fromEntries(fields.map(field => [field, record[field] || ""])));
-}
-
-function inlineStylesheet() {
-  for (const sheet of document.styleSheets) {
-    if (!sheet.href || !sheet.href.includes("style.css")) continue;
-    try {
-      return [...sheet.cssRules].map(rule => rule.cssText).join("\n");
-    } catch {
-      break;
-    }
-  }
-  return "";
-}
-
-function escapedInlineScript(source) {
-  return source.replace(/<\/script/gi, "<\\/script");
-}
-
-async function exportReport() {
-  const status = $("#load-status");
-  status.classList.remove("error");
-  try {
-    const stylesheet = inlineStylesheet();
-    if (!stylesheet) throw new Error("Não foi possível incorporar o estilo do dashboard ao relatório.");
-    const sources = await Promise.all(["dashboard-data.js", "app.js"].map(async filename => {
-      const url = new URL(filename, location.href);
-      url.searchParams.set("export", String(Date.now()));
-      const response = await fetch(url, { cache: "no-store" });
-      if (!response.ok) throw new Error(`Não foi possível incorporar ${filename} ao relatório.`);
-      return response.text();
-    }));
-    const reportDocument = document.documentElement.cloneNode(true);
-    const reportHead = reportDocument.querySelector("head");
-    const reportBody = reportDocument.querySelector("body");
-
-    reportDocument.querySelectorAll("link, script[src]").forEach(element => element.remove());
-    reportDocument.querySelectorAll(".topbar-upload, #excel-file, .export-report-button, .charts-link, .final-navigation").forEach(element => element.remove());
-    reportDocument.querySelector("#kpi-age")?.closest(".kpi-card")?.remove();
-    reportDocument.querySelector("#kpi-health")?.closest(".kpi-card")?.remove();
-    reportDocument.querySelector("#registrants-body")?.replaceChildren();
-    reportDocument.querySelector("#letters-dioceses")?.replaceChildren();
-    reportDocument.querySelector("#dialog-content")?.replaceChildren();
-    reportDocument.querySelector("#registrant-dialog")?.removeAttribute("open");
-    reportDocument.querySelector("#load-status").textContent = "Relatório local · dados incorporados neste arquivo.";
-    reportDocument.querySelector("title").textContent = "Relatório JNL 2027";
-
-    const styleElement = document.createElement("style");
-    styleElement.textContent = stylesheet;
-    reportHead.append(styleElement);
-    const dataElement = document.createElement("script");
-    dataElement.id = "exported-report-data";
-    dataElement.type = "application/json";
-    dataElement.textContent = JSON.stringify(sanitizedReportRows()).replace(/</g, "\\u003c");
-    reportHead.append(dataElement);
-    const filtersElement = document.createElement("script");
-    filtersElement.id = "exported-report-filters";
-    filtersElement.type = "application/json";
-    filtersElement.textContent = JSON.stringify(currentFilters()).replace(/</g, "\\u003c");
-    reportHead.append(filtersElement);
-
-    for (const source of sources) {
-      const script = document.createElement("script");
-      script.textContent = escapedInlineScript(source);
-      reportBody.append(script);
-    }
-
-    const blob = new Blob(["<!doctype html>\n", reportDocument.outerHTML], { type: "text/html;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `relatorio-jnl-2027-${new Date().toISOString().slice(0, 10)}.html`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  } catch (error) {
-    status.textContent = error instanceof Error ? error.message : "Não foi possível gerar o relatório.";
-    status.classList.add("error");
-  }
-}
-
 async function loadFile(file) {
   const status = $("#load-status");
   status.classList.remove("error");
@@ -377,14 +269,12 @@ async function loadFile(file) {
     registrants = await readFile(file);
     populateFilters();
     $("#dashboard-content").hidden = false;
-    document.querySelectorAll(".export-report-button").forEach(button => { button.disabled = false; });
     status.textContent = `${file.name} · ${registrants.length} inscrições ativas · processadas somente neste navegador.`;
     renderDashboard();
     storeGraphData();
   } catch (error) {
     registrants = [];
     $("#dashboard-content").hidden = true;
-    document.querySelectorAll(".export-report-button").forEach(button => { button.disabled = true; });
     try {
       sessionStorage.removeItem(GRAPH_TRANSFER_KEY);
     } catch {
@@ -413,7 +303,6 @@ $("#search-input").addEventListener("input", () => {
 document.querySelectorAll(".charts-link").forEach(link => link.addEventListener("click", event => {
   if (!storeGraphData()) event.preventDefault();
 }));
-document.querySelectorAll(".export-report-button").forEach(button => button.addEventListener("click", exportReport));
 $("#clear-filters").addEventListener("click", () => {
   $("#filter-diocese").value = "";
   $("#filter-status").value = "";
@@ -430,21 +319,3 @@ $("#dialog-close").addEventListener("click", () => $("#registrant-dialog").close
 $("#registrant-dialog").addEventListener("click", event => {
   if (event.target === $("#registrant-dialog")) $("#registrant-dialog").close();
 });
-
-if (REPORT_MODE) {
-  try {
-    const data = JSON.parse(REPORT_DATA.textContent);
-    if (!Array.isArray(data)) throw new Error("Os dados do relatório não estão em um formato válido.");
-    registrants = data.map(normalizeRecord).filter(row => row[FIELD.name]);
-    if (!registrants.length) throw new Error("O relatório não contém inscrições para exibir.");
-    populateFilters();
-    const savedFilters = JSON.parse($("#exported-report-filters")?.textContent || "{}");
-    restoreFilters(savedFilters);
-    $("#dashboard-content").hidden = false;
-    $("#load-status").textContent = "Relatório local · dados incorporados neste arquivo.";
-    renderDashboard();
-  } catch (error) {
-    $("#load-status").textContent = error instanceof Error ? error.message : "Não foi possível abrir o relatório.";
-    $("#load-status").classList.add("error");
-  }
-}

@@ -29,7 +29,7 @@ jobs:
       - name: Prepare public-only site
         run: |
           mkdir -p site
-          cp index.html style.css app.js site/
+          cp index.html graficos.html style.css app.js graficos.js dashboard-data.js site/
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3
         with:
